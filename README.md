@@ -1,108 +1,111 @@
 # scrim-tracker
 
+**English** | [日本語](README.ja.md)
+
 > [!IMPORTANT]
-> **非公式ツールに関する免責事項（Disclaimer）**
-> 本プロジェクトは Riot Games の公式ツールではなく、Riot Games による承認・推奨・提携を受けたものではありません。VALORANT および Riot Games は Riot Games, Inc. の商標または登録商標です。
+> **Unofficial Tool Disclaimer**
+> This project is not affiliated with, endorsed by, or approved by Riot Games. VALORANT and Riot Games are trademarks or registered trademarks of Riot Games, Inc.
 >
-> 本ツールは **試合終了後の読み取り専用データ取得のみ** を行い、ゲームメモリの読み取り・改ざん、クライアント操作の自動化（エージェント自動ピック等）、試合中の有利情報表示・相手スナイプや、ゲーム側で隠された他プレイヤーの身元特定は一切行いません。ただし、非公式のローカル／クライアント API を利用する性質上、ご利用は **自己責任（Use at your own risk）** となります。公式大会・認定大会に出場される場合は、大会規約に従い試合当日はトレイから終了しておくことを推奨します。
+> `scrim-tracker` performs **post-match, read-only data retrieval only**. It does not read or modify game memory, automate client actions (such as agent instalocking), display live in-game advantages/opponent sniping, or identify players hidden by the game. However, because it uses unofficial local/client APIs, **use it at your own risk**. If you compete in official or sanctioned tournaments, please follow tournament rules and exit the agent from the system tray on match days.
 
-VALORANT のカスタムゲーム（スクリム）試合詳細データをローカルクライアント API から自動取得し、チーム分析サーバーへ安全に送信する **Go 製・単一バイナリ（外部依存ゼロ）** の常駐エージェントです。
+A lightweight, **zero-dependency Go single-binary** Windows tray agent that automatically captures VALORANT custom game (scrim) match details from the local client API, saves them locally, and uploads them (gzip-compressed) to your team analytics server.
 
-ランタイム同梱や黒いコンソール画面を廃止し、**約 8MB の単体 `.exe` をダブルクリックするだけ**で運用できるように設計しています。
-
----
-
-## 選手向け：使い方（3 ステップ）
-
-### 1. 起動する
-配布された **`scrim-tracker.exe`** を好きなフォルダ（例: `Documents\scrim-tracker`）に置き、ダブルクリックで起動します。
-
-- ランタイムのインストールや複雑なセットアップは不要です。
-- 黒い画面は出ず、画面右下のタスクバー（システムトレイ）に常駐します。
-- VALORANT より先に起動していても問題ありません（起動を自動待機し、再起動にも自動追従します）。
-
-### 2. 初回だけ連携コードを貼る
-初回起動時に自動でブラウザの管理画面（`127.0.0.1` ローカル限定）が開きます。
-
-1. チーム用サーバーの Web 画面で発行された連携コード（`vsa1_...`）をコピー
-2. 管理画面に貼り付けて **「連携して開始」** をクリック
-
-> サーバー未連携のままでも **ローカル保存モード** でそのまま動作します。後から連携コードを設定すると、未送信のカスタム試合もまとめて送信されます。
-
-### 3. あとは放置してプレイするだけ
-- カスタム試合（スクリム）が終わると自動で試合詳細 JSON を取得し、ローカル保存のうえチームサーバーへ gzip 圧縮して送信します。
-- デフォルトでは **カスタム試合のみ送信** するため、プライベートのランク戦やデスマッチは送信されません。
-- サーバーが一時停止中・オフライン中でもローカルキューに保持し、復旧後に指数バックオフで自動再送します。
-- チーム内で複数メンバーが同時に起動していても、サーバー側で `matchId` により重複排除されます。
-
-### 便利な機能（トレイアイコン / 管理画面）
-- **トレイアイコンを左クリック / ダブルクリック**: 管理画面を開く（もう一度 `.exe` をダブルクリックしても二重起動せず管理画面が開きます）
-- **直近のカスタム試合を取り込む**: ツール起動を忘れていた直近のカスタム試合を履歴から手動取得
-- **Windows 起動時に自動起動**: トレイメニューまたは管理画面からワンクリックで ON/OFF
-- **保存フォルダを開く**: `%LOCALAPPDATA%\scrim-tracker\matches\` を開く
+Designed for players: no runtime installation, no console window — just double-click a single ~8 MB `scrim-tracker.exe`.
 
 ---
 
-## 注意事項
+## Quick Start for Players (3 Steps)
 
-- **コーチ／観戦スロットでの制限**: Riot クライアント API の仕様上、コーチ・観戦者スロットでは試合終了後の試合詳細が `403` で拒否されます。選手（プレイヤースロット）で起動してください。
-- **「マッチ履歴を隠す」カスタム設定**: サーバー側で履歴が保持されない場合、試合詳細が `400` のまま取得できないことがあります（最大約 4 分間リトライ後、理由付きでログに記録されます）。
+### 1. Download & Run
+Download **`scrim-tracker.exe`** from [Releases](https://github.com/sitne/scrim-tracker/releases), place it in any folder (e.g. `Documents\scrim-tracker`), and double-click it.
+
+- No runtime installation or complex setup required.
+- Runs quietly in the Windows system tray (no black console window).
+- Safe to start before launching VALORANT — it waits automatically and reconnects if the Riot Client restarts.
+
+### 2. Paste Your Setup Code (First Launch Only)
+On first launch, a local dashboard (`127.0.0.1` loopback only) opens automatically in your browser.
+
+1. Copy the one-line setup code (`vsa1_...`) issued by your team server's web dashboard.
+2. Paste it into the setup box and click **Connect & Start** (*連携して開始*).
+
+> Works in **local-only mode** even without connecting a server. When you add a setup code later, pending local custom matches can be uploaded automatically.
+
+### 3. Play as Usual
+- After a custom match (scrim) finishes, `scrim-tracker` automatically fetches the match detail JSON, writes an atomic local backup, and uploads it (gzip-compressed) to your team server.
+- **Custom matches only by default** — private ranked/unrated/deathmatch games are not uploaded.
+- If your team server is offline or restarting, matches remain safely in a persistent local queue and retry automatically with exponential backoff.
+- Multiple teammates can run the agent at the same time; duplicate submissions are deduplicated on the server by `matchId`.
+
+### Helpful Controls (Tray Icon & Local Dashboard)
+- **Left-click / double-click the tray icon**: Open the local dashboard (double-clicking `scrim-tracker.exe` again also focuses/opens the dashboard without spawning a duplicate process).
+- **Sync Recent Custom Matches**: Recover recent custom games from match history if you forgot to launch the agent beforehand.
+- **Start with Windows**: Toggle autostart (`HKCU\...\Run`) in one click from the tray menu or dashboard.
+- **Open Matches Folder**: Opens `%LOCALAPPDATA%\scrim-tracker\matches\`.
 
 ---
 
-## 開発者向け
+## Limitations & Notes
 
-### 要件
-- Go 1.24 以上（**外部依存ゼロ・CGO 不要**、標準ライブラリのみでビルド可能）
+- **Coach / Observer Slots**: Due to Riot client API restrictions, match details return `403` when running from a coach/observer slot. Run the agent from a player slot.
+- **"Hide Match History" Custom Setting**: If Riot does not retain match history for a hidden custom game, match details may keep returning `400` and fail after ~4 minutes of retries (recorded in the dashboard with the reason).
 
-### テスト・ビルド
+---
+
+## For Developers
+
+### Requirements
+- Go 1.24+ (**zero third-party dependencies**, **no CGO required** — builds cleanly with the Go standard library alone).
+
+### Test & Build
 
 ```powershell
-# 全パッケージ検証・テスト
+# Vet and test all packages
 go vet ./...
 go test -count=1 ./...
 
-# 配布用ビルド（Windows GUI 常駐版 + SHA256SUMS 出力）
+# Build release binaries (Windows tray exe + console exe + zip + SHA256SUMS.txt)
 .\scripts\build.ps1 -Version 0.1.0 -Zip
 ```
 
-生成物（`dist/`）:
-- `scrim-tracker.exe` — 選手配布用（`-H=windowsgui`、黒い画面なし・トレイ常駐）
-- `scrim-tracker-console.exe` — 開発・デバッグ用（コンソール出力あり）
-- `SHA256SUMS.txt` — バイナリ検証用 SHA-256 チェックサム
+Artifacts in `dist/`:
+- `scrim-tracker.exe` — Player distribution binary (`-H=windowsgui`, no console window, system tray)
+- `scrim-tracker-console.exe` — Console/debug binary with stdout logging
+- `scrim-tracker-v<version>-windows-amd64.zip` — Zipped distribution package (with `-Zip`)
+- `SHA256SUMS.txt` — UTF-8 (no BOM) SHA-256 checksums
 
-### CLI フラグ
+### CLI Flags
 
-| フラグ | 説明 |
+| Flag | Description |
 |---|---|
-| `--console` | トレイを使わずコンソールモードで起動（ログを標準出力にも表示） |
-| `--open-ui` | 起動時に管理画面をブラウザで開く |
-| `--autostart` | Windows 自動起動経由の起動（未連携でもブラウザを勝手に開かない） |
-| `--port <int>` | ローカル管理画面のポート指定（既定 `0` = 自動空きポート、`127.0.0.1` 限定） |
-| `--data-dir <path>` | 設定・保存先ディレクトリを上書き（既定 `%LOCALAPPDATA%\scrim-tracker`） |
-| `--version` | バージョンを表示して終了 |
+| `--console` | Run in console mode without the system tray (logs to stdout and file) |
+| `--open-ui` | Open the local web dashboard in the default browser on startup |
+| `--autostart` | Indicates launch via Windows autostart (stays quiet in the tray without opening a browser) |
+| `--port <int>` | Local dashboard port (default `0` = ephemeral port, bound strictly to `127.0.0.1`) |
+| `--data-dir <path>` | Override config/data directory (default `%LOCALAPPDATA%\scrim-tracker`) |
+| `--version` | Print version and exit |
 
-### サーバー連携 API 仕様
+### Server Integration API
 
-受信サーバー側で実装するエンドポイント・認証・連携コード形式の契約は [docs/VM_API_SPEC.md](docs/VM_API_SPEC.md) を参照してください。
+See [docs/VM_API_SPEC.md](docs/VM_API_SPEC.md) for the HTTP endpoints (`GET /api/client-matches/ping`, `POST /api/client-matches`), Bearer authentication, and `vsa1_...` setup code specification.
 
-### パッケージ構成
+### Project Structure
 
 ```text
-cmd/scrim-tracker/   エントリポイント・App ファサード・E2E 結合テスト
-internal/config/        設定永続化・連携コード (vsa1_...) エンコード/デコード
-internal/riot/          lockfile / ShooterGame.log / Presence / PD・GLZ API / サマリー抽出
-internal/monitor/       自動待機・再接続ステートマシン・段階リトライ取得・履歴同期
-internal/store/         ローカル原子的保存・試合台帳・永続送信キュー
-internal/uploader/      チームサーバー向け gzip POST・Ping・指数バックオフ再送ワーカー
-internal/webui/         127.0.0.1 専用ローカル管理サーバ（Host/CSRF保護・Tokenマスク・embed UI）
-internal/platform/      Pure Go Win32 トレイ・自動起動レジストリ・二重起動防止・OSユーティリティ
-docs/VM_API_SPEC.md     サーバー連携プロトコル仕様書
-scripts/build.ps1       リリースビルドスクリプト
+cmd/scrim-tracker/      Entrypoint, App facade, and end-to-end integration tests
+internal/config/        Config persistence and setup code (vsa1_...) codec
+internal/riot/          lockfile, ShooterGame.log, Presence, PD/GLZ API client, match summary
+internal/monitor/       Auto-wait/reconnect state machine, retry fetcher, and history sync
+internal/store/         Atomic local JSON storage, match ledger, and persistent upload queue
+internal/uploader/      gzip POST uploader, ping check, and exponential backoff worker
+internal/webui/         127.0.0.1-only local server (Host/CSRF protection, token masking, embedded UI)
+internal/platform/      Pure-Go Win32 tray, HKCU autostart, single-instance mutex, OS utilities
+docs/VM_API_SPEC.md     Server integration API specification
+scripts/build.ps1       Release build and checksum script
 ```
 
 ---
 
-## ライセンス
+## License
 
 [MIT License](LICENSE)
