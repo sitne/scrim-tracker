@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scrim-tracker</title>
+<style>
+  :root{
+    --bg:#0F1419; --card:#161D24; --border:#26303B; --border-strong:#33424F;
+    --text:#E6EDF3; --text-dim:#9FB0BE; --text-faint:#6B7D8C;
+    --red:#FF4655; --teal:#14B8A6; --amber:#D9A441; --red-dim:#FF465533;
+    --radius:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:'Segoe UI','Yu Gothic UI','Meiryo',sans-serif;
+    font-size:14px; line-height:1.55;
+    font-variant-numeric:tabular-nums;
+    -webkit-font-smoothing:antialiased;
+  }
+  button,input{font:inherit}
+  button{cursor:pointer}
+  button:disabled{opacity:.55;cursor:wait}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 20px 48px}
+
+  /* ---------- header ---------- */
+  header.top{
+    display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+    padding:4px 2px 16px;
+  }
+  .brand{display:flex;align-items:baseline;gap:10px;min-width:0}
+  .brand .mark{
+    width:26px;height:26px;flex:0 0 auto;align-self:center;
+    background:var(--red);border-radius:6px;position:relative;
+  }
+  .brand .mark::after{
+    content:"";position:absolute;inset:7px 6px auto 6px;height:3px;border-radius:2px;background:#fff;
+    box-shadow:0 6px 0 #fff,0 12px 0 #fff;
+  }
+  .brand h1{font-size:19px;margin:0;letter-spacing:.02em;font-weight:700;white-space:nowrap}
+  .brand .version{color:var(--text-faint);font-size:12px}
+  .status-band{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .pill{
+    display:inline-flex;align-items:center;gap:7px;
+    border:1px solid var(--border);background:var(--card);border-radius:999px;
+    padding:5px 12px;font-size:12.5px;color:var(--text-dim);white-space:nowrap;
+  }
+  .pill .dot{width:8px;height:8px;border-radius:50%;background:var(--text-faint);flex:0 0 auto}
+  .pill.ok{color:var(--text)}
+  .pill.ok .dot{background:var(--teal)}
+  .pill.warn .dot{background:var(--amber)}
+  .pill.bad{border-color:#5B2630;color:#FFB3BA}
+  .pill.bad .dot{background:var(--red)}
+  .pill.live .dot{animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  @media (prefers-reduced-motion:reduce){.pill.live .dot{animation:none}}
+
+  .alert-band{
+    display:none;align-items:center;gap:10px;flex-wrap:wrap;
+    border:1px solid #5B2630;background:#2A171C;border-radius:var(--radius);
+    padding:10px 14px;margin-bottom:16px;font-size:13px;
+  }
+  .alert-band.show{display:flex}
+  .alert-band .err{color:#FFB3BA}
+
+  /* ---------- cards ---------- */
+  .card{
+    background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+    padding:18px 20px;margin-bottom:16px;
+  }
+  .card h2{font-size:15px;margin:0 0 4px;font-weight:700}
+  .card .sub{color:var(--text-dim);font-size:13px;margin:0 0 14px}
+  .card.setup{border-color:#5B2630}
+  .card.setup h2{color:#FFD7DB}
+  .card.setup.attention{box-shadow:0 0 0 1px var(--red-dim)}
+  .hidden{display:none !important}
+
+  label.field{display:block;font-size:12.5px;color:var(--text-dim);margin:0 0 12px}
+  label.field input,label.field textarea{
+    display:block;width:100%;margin-top:5px;
+    background:#0F1419;border:1px solid var(--border);border-radius:8px;
+    color:var(--text);padding:9px 11px;font-size:14px;outline:none;
+  }
+  label.field input:focus,label.field textarea:focus{border-color:var(--text-faint)}
+  label.field input::placeholder{color:var(--text-faint)}
+  code.mono{font-family:Consolas,'Yu Gothic UI',monospace;font-size:12.5px;background:#0F1419;border:1px solid var(--border);border-radius:5px;padding:1px 6px}
+
+  .btn{
+    display:inline-flex;align-items:center;gap:7px;
+    border:1px solid var(--border-strong);background:#1D2731;color:var(--text);
+    border-radius:8px;padding:8px 14px;font-size:13px;font-weight:600;
+  }
+  .btn:hover{background:#232F3B}
+  .btn.primary{background:var(--red);border-color:var(--red);color:#fff}
+  .btn.primary:hover{background:#E6394A}
+  .btn.ghost{background:transparent;border-color:var(--border);font-weight:400}
+  .btn.danger{background:transparent;border-color:#5B2630;color:#FFB3BA}
+  .btn.danger:hover{background:#2A171C}
+  .btn.small{padding:5px 10px;font-size:12px;border-radius:7px}
+
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .row.between{justify-content:space-between}
+  .toggle-link{background:none;border:none;color:var(--teal);font-size:13px;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
+  .toggle-link:hover{color:#2DD4BF}
+  .local-note{
+    display:flex;gap:8px;align-items:flex-start;margin-top:14px;
+    border:1px solid var(--border);border-radius:8px;padding:10px 12px;
+    color:var(--text-dim);font-size:13px;background:#0F1419;
+  }
+  .local-note .okdot{width:8px;height:8px;border-radius:50%;background:var(--teal);margin-top:6px;flex:0 0 auto}
+
+  /* ---------- dashboard layout ---------- */
+  .dashboard{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+  @media (max-width:900px){.dashboard{grid-template-columns:1fr}}
+  .dashboard .card{margin-bottom:0}
+  .main-col,.side-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+
+  .action-bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}
+  .stats-line{color:var(--text-faint);font-size:12.5px;margin:6px 0 0}
+  .stats-line b{color:var(--text-dim);font-weight:600}
+
+  .match-list{list-style:none;margin:8px 0 0;padding:0}
+  .match{
+    display:flex;gap:12px;align-items:flex-start;
+    padding:12px 4px;border-top:1px solid var(--border);
+  }
+  .match:first-child{border-top:none}
+  .match .score{
+    flex:0 0 auto;min-width:58px;text-align:center;
+    font-size:17px;font-weight:700;padding:6px 4px;
+    border:1px solid var(--border);border-radius:8px;background:#0F1419;
+  }
+  .match .score small{display:block;font-size:10px;color:var(--text-faint);font-weight:400;margin-top:1px}
+  .match .body{flex:1;min-width:0}
+  .match .title{font-weight:600;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .match .meta{color:var(--text-faint);font-size:12px;margin-top:2px}
+  .match .reason{color:#FFB3BA;font-size:12px;margin-top:3px;word-break:break-word}
+  .badge{
+    display:inline-flex;align-items:center;border-radius:999px;padding:1px 8px;
+    font-size:11px;font-weight:600;border:1px solid var(--border);color:var(--text-dim);white-space:nowrap;
+  }
+  .badge.custom{color:var(--teal);border-color:#134E4A}
+  .badge.uploaded{color:var(--teal);border-color:#134E4A}
+  .badge.failed,.badge.auth{color:#FF9AA5;border-color:#5B2630}
+  .badge.pending,.badge.uploading{color:var(--amber);border-color:#54431C}
+  .badge.duplicate,.badge.local,.badge.skipped,.badge.rejected{color:var(--text-dim)}
+  .empty-state{
+    text-align:center;color:var(--text-dim);padding:34px 16px;
+    border:1px dashed var(--border-strong);border-radius:8px;margin-top:12px;font-size:13px;
+  }
+
+  /* ---------- side / settings ---------- */
+  .kv{display:grid;grid-template-columns:96px 1fr;gap:6px 12px;font-size:13px;margin:0 0 6px}
+  .kv dt{color:var(--text-faint)}
+  .kv dd{margin:0;word-break:break-all}
+  .kv dd.empty{color:var(--text-faint)}
+  .side-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+
+  .setting{
+    display:flex;align-items:flex-start;gap:12px;
+    padding:11px 0;border-top:1px solid var(--border);
+  }
+  .setting .texts{flex:1;min-width:0}
+  .setting .name{font-weight:600;font-size:13.5px}
+  .setting .desc{color:var(--text-faint);font-size:12px;margin-top:1px}
+  .switch{position:relative;flex:0 0 auto;margin-top:2px}
+  .switch input{position:absolute;opacity:0;width:44px;height:24px;margin:0;cursor:pointer}
+  .switch .track{
+    display:block;width:44px;height:24px;border-radius:999px;
+    background:#33424F;transition:background .15s;pointer-events:none;
+  }
+  .switch .track::after{
+    content:"";display:block;width:18px;height:18px;border-radius:50%;background:#CBD5DF;
+    margin:3px;transition:transform .15s,background .15s;
+  }
+  .switch input:checked + .track{background:var(--teal)}
+  .switch input:checked + .track::after{transform:translateX(20px);background:#fff}
+  .switch input:focus-visible + .track{outline:2px solid var(--text-dim);outline-offset:2px}
+  .switch input:disabled + .track{opacity:.5}
+
+  /* ---------- toast ---------- */
+  .toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:min(380px,calc(100vw - 36px))}
+  .toast{
+    background:#1D2731;border:1px solid var(--border-strong);border-left:3px solid var(--teal);
+    border-radius:8px;padding:11px 14px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.45);
+  }
+  .toast.error{border-left-color:var(--red)}
+  .toast.info{border-left-color:var(--amber)}
+  .toast .t{font-weight:600}
+  .toast .m{color:var(--text-dim);margin-top:2px;word-break:break-word}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <h1>scrim-tracker</h1>
+      <span class="version" id="appVersion"></span>
+    </div>
+    <div class="status-band" aria-label="ライブステータス">
+      <span class="pill" id="gamePill"><span class="dot"></span><span id="gamePillText">VALORANT: 状態を確認中…</span></span>
+      <span class="pill" id="linkPill"><span class="dot"></span><span id="linkPillText">valo-bot: 確認中…</span></span>
+    </div>
+  </header>
+
+  <div class="alert-band" id="alertBand" role="alert">
+    <strong>対応が必要です</strong>
+    <span id="alertText"></span>
+  </div>
+
+  <!-- 初回セットアップ -->
+  <section class="card setup" id="setupCard" aria-labelledby="setupTitle">
+    <h2 id="setupTitle">valo-bot と連携する</h2>
+    <p class="sub">valo-bot の Web 画面で発行した連携コード（<code class="mono">vsa1_…</code>）を貼り付けてください。</p>
+
+    <form id="setupForm">
+      <label class="field">連携コード
+        <input id="setupCode" type="text" placeholder="vsa1_…" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="row">
+        <button class="btn primary" id="setupSubmit" type="submit">連携して開始</button>
+        <button type="button" class="toggle-link" id="manualToggle" aria-expanded="false">URL / トークンを直接入力</button>
+      </div>
+    </form>
+
+    <form id="manualForm" class="hidden">
+      <label class="field">送信先 URL
+        <input id="manualUrl" type="url" placeholder="https://…" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">トークン
+        <input id="manualToken" type="password" placeholder="vsa_…" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">アカウント名（任意・表示用ラベル）
+        <input id="manualLabel" type="text" placeholder="" autocomplete="off">
+      </label>
+      <div class="row">
+        <button class="btn primary" id="manualSubmit" type="submit">この内容で連携する</button>
+        <button type="button" class="toggle-link" id="manualClose">連携コード入力に戻す</button>
+      </div>
+    </form>
+
+    <div class="local-note">
+      <span class="okdot" aria-hidden="true"></span>
+      <span>未連携でも、試合データはこの PC 内に自動保存されます。<strong>ローカル保存のみでそのまま動作中</strong>です。連携すれば自動で送信されるようになります。</span>
+    </div>
+  </section>
+
+  <!-- ダッシュボード -->
+  <div class="dashboard">
+    <div class="main-col">
+      <section class="card" aria-labelledby="matchesTitle">
+        <h2 id="matchesTitle">最近の試合ログ</h2>
+        <div class="action-bar">
+          <button class="btn" id="syncBtn" type="button">直近のカスタムを取り込む</button>
+          <button class="btn" id="openFolderBtn" type="button">保存フォルダを開く</button>
+          <button class="btn ghost" id="pingBtn" type="button">接続テスト</button>
+        </div>
+        <p class="stats-line" id="statsLine"></p>
+        <div id="matchArea">
+          <div class="empty-state">カスタム試合が終わると自動でここに記録されます</div>
+        </div>
+      </section>
+    </div>
+
+    <div class="side-col">
+      <section class="card" aria-labelledby="sideTitle">
+        <h2 id="sideTitle">設定・連携情報</h2>
+        <dl class="kv">
+          <dt>連携先 URL</dt><dd id="kvEndpoint">—</dd>
+          <dt>アカウント名</dt><dd id="kvAccount">—</dd>
+          <dt>PUUID</dt><dd id="kvPuuid">—</dd>
+          <dt>リージョン / シャード</dt><dd id="kvRegion">—</dd>
+          <dt>保存フォルダ</dt><dd id="kvDir">—</dd>
+        </dl>
+        <div class="side-actions">
+          <button class="btn small" id="changeLinkBtn" type="button">連携コードを変更</button>
+          <button class="btn small danger" id="clearBtn" type="button">連携を解除</button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="settingsTitle">
+        <h2 id="settingsTitle">自動送信・通知</h2>
+        <div class="setting">
+          <div class="texts">
+            <div class="name">カスタム試合のみ自動送信（推奨）</div>
+            <div class="desc">ON の間はカスタム試合だけを valo-bot へ送ります。</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="setCustomOnly" aria-label="カスタム試合のみ自動送信"><span class="track"></span></label>
+        </div>
+        <div class="setting">
+          <div class="texts">
+            <div class="name">Windows 起動時に自動起動</div>
+            <div class="desc">PC の起動と同時にエージェントを開始します。</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="setAutoStart" aria-label="Windows 起動時に自動起動"><span class="track"></span></label>
+        </div>
+        <div class="setting">
+          <div class="texts">
+            <div class="name">試合送信時に通知を表示</div>
+            <div class="desc">送信結果を Windows 通知でお知らせします。</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="setNotifications" aria-label="試合送信時に通知を表示"><span class="track"></span></label>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let state = null;
+let setupForcedOpen = false;
+let lastLinked = null;
+
+function esc(s){
+  return String(s ?? "").replace(/[&<>"']/g, (c) => (
+    {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]
+  ));
+}
+
+function toast(title, message, kind){
+  const box = $("toasts");
+  const el = document.createElement("div");
+  el.className = "toast" + (kind ? " " + kind : "");
+  const t = document.createElement("div"); t.className = "t"; t.textContent = title;
+  el.appendChild(t);
+  if (message){
+    const m = document.createElement("div"); m.className = "m"; m.textContent = message;
+    el.appendChild(m);
+  }
+  box.appendChild(el);
+  setTimeout(() => { el.remove(); }, 5000);
+}
+
+async function postJSON(path, body){
+  const res = await fetch(path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "scrim-tracker"
+    },
+    body: body === undefined ? "{}" : JSON.stringify(body)
+  });
+  let data = {};
+  try { data = await res.json(); } catch (_) {}
+  if (!res.ok){
+    throw new Error(data.error || ("HTTP " + res.status));
+  }
+  return data;
+}
+
+function maskPuuid(p){
+  if (!p) return "";
+  const chars = Array.from(p);
+  if (chars.length <= 8) return chars.join("") + "…";
+  return chars.slice(0, 8).join("") + "…";
+}
+
+const GAME_LABELS = {
+  "": "待機中", idle: "待機中", offline: "待機中", disconnected: "待機中",
+  menu: "メニュー", menus: "メニュー", main_menu: "メニュー", in_menu: "メニュー",
+  lobby: "メニュー", party: "メニュー",
+  pregame: "キャラ選択", champion_select: "キャラ選択", character_select: "キャラ選択", agent_select: "キャラ選択",
+  in_match: "試合中", ingame: "試合中", in_game: "試合中", match_started: "試合中", playing: "試合中",
+  fetching: "取得中", fetching_match: "取得中", downloading: "取得中"
+};
+
+function gameLabel(status){
+  const raw = String(status?.gameState || "");
+  const key = raw.toLowerCase();
+  if (status?.fetchingMatchIds && status.fetchingMatchIds.length > 0) return "取得中";
+  return GAME_LABELS[key] || (raw ? raw : "待機中");
+}
+
+function setPill(el, textEl, text, cls){
+  el.className = "pill" + (cls ? " " + cls : "");
+  textEl.textContent = text;
+}
+
+function fmtDate(iso){
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso);
+  const pad = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "/" + pad(d.getMonth() + 1) + "/" + pad(d.getDate()) +
+    " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+
+const STATUS_BADGE = {
+  uploaded: ["送信済み", "uploaded"],
+  duplicate: ["重複スキップ", "duplicate"],
+  pending: ["送信待ち", "pending"],
+  uploading: ["送信中", "uploading"],
+  local_only: ["ローカル保存", "local"],
+  skipped_non_custom: ["非カスタム除外", "skipped"],
+  auth_error: ["認証エラー", "auth"],
+  failed: ["失敗", "failed"],
+  rejected: ["送信拒否", "rejected"]
+};
+const RETRY_STATUSES = new Set(["failed", "auth_error", "rejected"]);
+
+function renderMatches(matches){
+  const area = $("matchArea");
+  if (!matches || matches.length === 0){
+    area.innerHTML = '<div class="empty-state">カスタム試合が終わると自動でここに記録されます</div>';
+    return;
+  }
+  const ul = document.createElement("ul");
+  ul.className = "match-list";
+  for (const m of matches){
+    const li = document.createElement("li");
+    li.className = "match";
+
+    const score = document.createElement("div");
+    score.className = "score";
+    score.textContent = m.scoreText || "—";
+    const small = document.createElement("small");
+    small.textContent = m.isCustom ? "CUSTOM" : "通常";
+    score.appendChild(small);
+
+    const body = document.createElement("div");
+    body.className = "body";
+
+    const title = document.createElement("div");
+    title.className = "title";
+    const mapName = document.createElement("span");
+    mapName.textContent = m.mapName || m.mapId || "(マップ不明)";
+    title.appendChild(mapName);
+
+    const customBadge = document.createElement("span");
+    customBadge.className = "badge" + (m.isCustom ? " custom" : "");
+    customBadge.textContent = m.isCustom ? "カスタム" : "その他";
+    title.appendChild(customBadge);
+
+    const [label, cls] = STATUS_BADGE[m.status] || [String(m.status || "不明"), ""];
+    const statusBadge = document.createElement("span");
+    statusBadge.className = "badge " + cls;
+    statusBadge.textContent = label;
+    title.appendChild(statusBadge);
+    body.appendChild(title);
+
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const parts = [fmtDate(m.capturedAt || m.updatedAt)];
+    if (m.attempts) parts.push("試行 " + m.attempts + " 回");
+    if (m.matchId) parts.push("ID: " + String(m.matchId).slice(0, 8) + "…");
+    meta.textContent = parts.filter(Boolean).join(" ・ ");
+    body.appendChild(meta);
+
+    if ((m.status === "failed" || m.status === "auth_error" || m.status === "rejected") && m.lastError){
+      const reason = document.createElement("div");
+      reason.className = "reason";
+      reason.textContent = "理由: " + m.lastError;
+      body.appendChild(reason);
+    }
+
+    li.appendChild(score);
+    li.appendChild(body);
+
+    if (RETRY_STATUSES.has(m.status) && m.matchId){
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn small";
+      retry.textContent = "再送";
+      retry.dataset.matchId = m.matchId;
+      retry.addEventListener("click", async () => {
+        retry.disabled = true;
+        try {
+          await postJSON("/api/matches/" + encodeURIComponent(m.matchId) + "/retry", {});
+          toast("再送を予約しました");
+          await refresh();
+        } catch (e) {
+          toast("再送に失敗しました", e.message, "error");
+          retry.disabled = false;
+        }
+      });
+      li.appendChild(retry);
+    }
+    ul.appendChild(li);
+  }
+  area.replaceChildren(ul);
+}
+
+function fillKV(id, value){
+  const el = $(id);
+  if (value){
+    el.textContent = value;
+    el.classList.remove("empty");
+  } else {
+    el.textContent = "—";
+    el.classList.add("empty");
+  }
+}
+
+function setToggle(id, value){
+  const el = $(id);
+  if (document.activeElement !== el) el.checked = !!value;
+}
+
+function render(s){
+  state = s;
+  const status = s.status || {};
+  const cfg = s.config || {};
+  const linked = !!cfg.hasRemote;
+
+  $("appVersion").textContent = status.version ? ("v" + String(status.version).replace(/^v/, "")) : "";
+
+  // VALORANT 状態ピル
+  const gl = gameLabel(status);
+  const isLive = gl === "試合中" || gl === "取得中";
+  const gameCls = isLive ? "ok live" : (status.connected ? "ok" : "");
+  setPill($("gamePill"), $("gamePillText"), "VALORANT: " + gl, gameCls);
+
+  // サーバー連携ピル（VALORANT 接続状態とは独立して表示）
+  if (status.authPaused){
+    setPill($("linkPill"), $("linkPillText"), "連携: 認証エラー（要再連携）", "bad");
+  } else if (linked){
+    setPill($("linkPill"), $("linkPillText"), "連携: 設定済み", "ok");
+  } else {
+    setPill($("linkPill"), $("linkPillText"), "連携: 未設定（ローカル保存中）", "warn");
+  }
+
+  // アラート帯
+  const band = $("alertBand");
+  if (status.authPaused){
+    band.classList.add("show");
+    $("alertText").textContent = "トークンが失効している可能性があります。連携コードを発行し直して再連携してください。";
+  } else if (status.lastError && !linked){
+    band.classList.add("show");
+    $("alertText").innerHTML = "";
+    const span = document.createElement("span");
+    span.className = "err";
+    span.textContent = status.lastError;
+    $("alertText").appendChild(span);
+  } else {
+    band.classList.remove("show");
+  }
+
+  // セットアップカード: 未連携/失効時は目立たせ、連携済みは折りたたみ
+  const needsSetup = !linked || status.authPaused;
+  const card = $("setupCard");
+  const linkedNow = linked && !status.authPaused;
+  if (lastLinked !== null && linkedNow !== lastLinked && linkedNow) setupForcedOpen = false;
+  lastLinked = linkedNow;
+  card.classList.toggle("hidden", linkedNow && !setupForcedOpen);
+  card.classList.toggle("attention", needsSetup);
+  $("setupTitle").textContent = needsSetup ? "valo-bot と連携する（未連携）" : "valo-bot 連携コード";
+
+  // サイド情報
+  fillKV("kvEndpoint", cfg.endpointUrl || "");
+  fillKV("kvAccount", cfg.accountLabel || "");
+  fillKV("kvPuuid", maskPuuid(status.puuid || ""));
+  const regionShard = [status.region, status.shard].filter(Boolean).join(" / ");
+  fillKV("kvRegion", regionShard);
+  fillKV("kvDir", status.matchesDir || "");
+
+  setToggle("setCustomOnly", cfg.customOnly);
+  setToggle("setAutoStart", typeof status.autoStartEnabled === "boolean" ? status.autoStartEnabled : cfg.autoStart);
+  setToggle("setNotifications", cfg.notifications);
+
+  const st = s.stats || {};
+  $("statsLine").innerHTML =
+    "記録 <b>" + esc(st.total ?? 0) + "</b> 件 ・ 送信済み <b>" + esc(st.uploaded ?? 0) +
+    "</b> ・ 送信待ち <b>" + esc(st.pending ?? 0) + "</b> ・ 失敗 <b>" + esc(st.failed ?? 0) + "</b>";
+
+  renderMatches(s.matches || []);
+}
+
+async function refresh(){
+  try {
+    const res = await fetch("/api/state", { headers: { "Accept": "application/json" } });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    render(await res.json());
+  } catch (e) {
+    setPill($("linkPill"), $("linkPillText"), "状態取得失敗", "bad");
+  }
+}
+
+function busy(btn, on){
+  if (btn) btn.disabled = on;
+}
+
+function pingMessage(info){
+  if (!info) return "";
+  const parts = [];
+  if (info.displayName) parts.push(info.displayName);
+  if (info.message) parts.push(info.message);
+  return parts.join(" — ");
+}
+
+// ---- セットアップ ----
+$("setupForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const code = $("setupCode").value.trim();
+  if (!code){ toast("連携コードを入力してください", "", "error"); return; }
+  const btn = $("setupSubmit");
+  busy(btn, true);
+  try {
+    const info = await postJSON("/api/setup-code", { code });
+    $("setupCode").value = "";
+    setupForcedOpen = false;
+    toast("連携しました", pingMessage(info) || "valo-bot への自動送信が有効になりました");
+    await refresh();
+  } catch (e) {
+    toast("連携に失敗しました", e.message, "error");
+  } finally { busy(btn, false); }
+});
+
+$("manualToggle").addEventListener("click", () => {
+  $("manualForm").classList.remove("hidden");
+  $("setupForm").classList.add("hidden");
+  $("manualToggle").setAttribute("aria-expanded", "true");
+});
+$("manualClose").addEventListener("click", () => {
+  $("manualForm").classList.add("hidden");
+  $("setupForm").classList.remove("hidden");
+  $("manualToggle").setAttribute("aria-expanded", "false");
+});
+
+$("manualForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const body = {
+    endpointUrl: $("manualUrl").value.trim(),
+    token: $("manualToken").value.trim(),
+    label: $("manualLabel").value.trim()
+  };
+  if (!body.endpointUrl || !body.token){
+    toast("URL とトークンを入力してください", "", "error");
+    return;
+  }
+  const btn = $("manualSubmit");
+  busy(btn, true);
+  try {
+    const info = await postJSON("/api/remote-manual", body);
+    $("manualToken").value = "";
+    setupForcedOpen = false;
+    toast("連携しました", pingMessage(info) || "手動入力の内容で連携しました");
+    await refresh();
+  } catch (e) {
+    toast("連携に失敗しました", e.message, "error");
+  } finally { busy(btn, false); }
+});
+
+$("changeLinkBtn").addEventListener("click", () => {
+  setupForcedOpen = true;
+  $("setupCard").classList.remove("hidden");
+  $("setupCode").focus();
+});
+
+$("clearBtn").addEventListener("click", async () => {
+  if (!confirm("valo-bot との連携を解除しますか？\n試合データはこの PC 内に残ります。")) return;
+  busy($("clearBtn"), true);
+  try {
+    await postJSON("/api/remote-clear", {});
+    toast("連携を解除しました", "不連携でもローカル保存は続きます", "info");
+    await refresh();
+  } catch (e) {
+    toast("解除に失敗しました", e.message, "error");
+  } finally { busy($("clearBtn"), false); }
+});
+
+// ---- アクションバー ----
+$("syncBtn").addEventListener("click", async () => {
+  const btn = $("syncBtn");
+  busy(btn, true);
+  try {
+    const s = await postJSON("/api/sync-recent", {});
+    toast("取り込み完了",
+      "確認 " + (s.checked ?? 0) + " 件 / 取得 " + (s.fetched ?? 0) + " 件 / スキップ " +
+      (s.skipped ?? 0) + " 件 / 失敗 " + (s.failed ?? 0) + " 件" +
+      (s.errors && s.errors.length ? "（" + s.errors[0] + "）" : ""));
+    await refresh();
+  } catch (e) {
+    toast("取り込みに失敗しました", e.message, "error");
+  } finally { busy(btn, false); }
+});
+
+$("openFolderBtn").addEventListener("click", async () => {
+  try {
+    await postJSON("/api/open-folder", {});
+    toast("保存フォルダを開きました");
+  } catch (e) {
+    toast("フォルダを開けませんでした", e.message, "error");
+  }
+});
+
+$("pingBtn").addEventListener("click", async () => {
+  const btn = $("pingBtn");
+  busy(btn, true);
+  try {
+    const info = await postJSON("/api/ping", {});
+    if (info && info.ok === false){
+      toast("接続できませんでした", pingMessage(info) || "サーバの応答を確認してください", "error");
+    } else {
+      toast("接続 OK", pingMessage(info) || "valo-bot に接続できています");
+    }
+    await refresh();
+  } catch (e) {
+    toast("接続テストに失敗しました", e.message, "error");
+  } finally { busy(btn, false); }
+});
+
+// ---- 設定トグル（即時反映） ----
+async function saveSettings(changedLabel){
+  const body = {
+    customOnly: $("setCustomOnly").checked,
+    autoStart: $("setAutoStart").checked,
+    notifications: $("setNotifications").checked
+  };
+  try {
+    await postJSON("/api/settings", body);
+    toast("設定を保存しました", changedLabel);
+    await refresh();
+  } catch (e) {
+    toast("設定の保存に失敗しました", e.message, "error");
+    await refresh();
+  }
+}
+$("setCustomOnly").addEventListener("change", () => saveSettings("カスタム試合のみ自動送信"));
+$("setAutoStart").addEventListener("change", () => saveSettings("Windows 起動時に自動起動"));
+$("setNotifications").addEventListener("change", () => saveSettings("試合送信時に通知を表示"));
+
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

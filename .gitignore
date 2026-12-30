@@ -1,0 +1,31 @@
+# Build artifacts & releases
+/dist/
+**/*.exe
+**/*.zip
+SHA256SUMS.txt
+coverage.out
+
+# Local runtime / sensitive data (never commit)
+/output/
+/.local-data/
+*.log
+agent.log*
+config.json
+records.json
+runtime.json
+/matches/
+*.tmp
+*.corrupt-*
+.env
+.env.*
+
+# Go temp caches (if created locally)
+/.gocache*/
+/.gopath*/
+/.gotmp*/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
