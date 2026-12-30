@@ -87,7 +87,7 @@ go test -count=1 ./...
 
 ### サーバー連携 API 仕様
 
-受信サーバー側で実装するエンドポイント・認証・連携コード形式の契約は [docs/VM_API_SPEC.md](docs/VM_API_SPEC.md) を参照してください。
+受信サーバー側で実装するエンドポイント・認証・連携コード形式の契約は [docs/VM_API_SPEC.ja.md](docs/VM_API_SPEC.ja.md)（[English](docs/VM_API_SPEC.md)）を参照してください。
 
 ### パッケージ構成
 
@@ -100,7 +100,7 @@ internal/store/         ローカル原子的保存・試合台帳・永続送�
 internal/uploader/      チームサーバー向け gzip POST・Ping・指数バックオフ再送ワーカー
 internal/webui/         127.0.0.1 専用ローカル管理サーバ（Host/CSRF保護・Tokenマスク・embed UI）
 internal/platform/      Pure Go Win32 トレイ・自動起動レジストリ・二重起動防止・OSユーティリティ
-docs/VM_API_SPEC.md     サーバー連携プロトコル仕様書
+docs/VM_API_SPEC.md     サーバー連携プロトコル仕様書（英語 / 日本語: VM_API_SPEC.ja.md）
 scripts/build.ps1       リリースビルドスクリプト
 ```
 

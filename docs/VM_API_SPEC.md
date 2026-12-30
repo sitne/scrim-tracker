@@ -1,30 +1,32 @@
-# scrim-tracker サーバー連携 API 仕様書
+# scrim-tracker Server Integration API Specification
 
-本書は、選手 PC 上で常駐する Go 製エージェント（`scrim-tracker`）と、試合データを受信するチーム分析サーバー間の HTTP 連携プロトコル契約を定義します。
+**English** | [日本語](VM_API_SPEC.ja.md)
 
----
-
-## 1. 全体フロー
-
-1. ユーザーがチーム分析サーバーの Web 画面等で **個人用の連携コード** を発行する。
-2. 発行された 1 行の連携コード（`vsa1_...`）を `scrim-tracker` の初回セットアップ画面に貼り付ける。
-3. `scrim-tracker` は `GET /api/client-matches/ping` で疎通・紐付けを確認し、設定をローカル保存する。
-4. 以降はバックグラウンド常駐し、カスタム試合終了を自動検知して試合詳細 JSON を取得する。
-5. 生 JSON をローカルへ原子的退避保存した上で、`POST /api/client-matches` へ gzip 圧縮して送信する。
-6. サーバーが停止中・オフライン時はローカル永続キューに保持し、復旧後に指数バックオフで自動再送する。
-7. 同じ試合にチーム内複数メンバーがエージェントを起動していても、`matchId`（およびサーバー側の重複判定）で冪等に重複排除される。
+This document defines the HTTP integration contract between the player-side Go tray agent (`scrim-tracker`) and a team analytics server that ingests post-match data.
 
 ---
 
-## 2. 連携コード（Setup Code）フォーマット
+## 1. End-to-End Flow
 
-選手が URL やトークンを個別に手入力しなくて済むよう、1 本の文字列にまとめる。
+1. A player issues a **personal setup code** from the team server's web UI.
+2. The player pastes that single-line setup code (`vsa1_...`) into `scrim-tracker` on first launch.
+3. `scrim-tracker` verifies connectivity and account linkage via `GET /api/client-matches/ping`, then persists the configuration locally.
+4. From then on, the agent stays resident in the background, detects custom match completion, and fetches the post-match detail JSON.
+5. The raw JSON is atomically saved locally and uploaded (gzip-compressed) via `POST /api/client-matches`.
+6. If the server is temporarily down or unreachable, the match stays in a persistent local queue and retries automatically with exponential backoff.
+7. Multiple teammates may run the agent simultaneously; duplicate submissions are deduplicated idempotently on the server by `matchId` (and any server-side fingerprint).
+
+---
+
+## 2. Setup Code Format
+
+To avoid asking players to enter URLs and tokens separately, both are packed into a single string:
 
 ```text
 vsa1_<base64url_no_padding(JSON)>
 ```
 
-JSON ペイロード:
+JSON payload:
 
 ```json
 {
@@ -34,40 +36,40 @@ JSON ペイロード:
 }
 ```
 
-| フィールド | 必須 | 説明 |
+| Field | Required | Description |
 |---|---|---|
-| `url` | 必須 | 受信サーバーのベース URL（末尾スラッシュなし。本番は `https://` 必須、開発時のみ `http://127.0.0.1` / `http://localhost` 許可） |
-| `token` | 必須 | 選手個別の Bearer トークン（推奨: `vsa_live_` プレフィックス + 256bit ランダム値。サーバー DB には SHA-256 ハッシュのみ保存） |
-| `label` | 任意 | UI 表示用のラベル（例: プレイヤー表示名） |
+| `url` | Required | Base URL of the ingestion server (no trailing slash; `https://` required in production, `http://127.0.0.1` / `http://localhost` allowed for local development only) |
+| `token` | Required | Per-player Bearer token (recommended: `vsa_live_` prefix + 256-bit random value; store only the SHA-256 hash in the server database) |
+| `label` | Optional | Display label shown in the agent UI (e.g. player display name) |
 
-> フォールバックとして、エージェント側 UI では `url` と `token` の個別入力も受け付ける。
+> As a fallback, the agent UI also supports manual `url` + `token` input.
 
 ---
 
-## 3. 認証・セキュリティ要件（サーバー側）
+## 3. Server-Side Authentication & Security Requirements
 
-- 認証は **ユーザー単位の Bearer トークン** とし、Cookie セッションとは分離する。
-- トークンはユーザー単位で再発行・失効できること。失効済みトークンには `401 Unauthorized` を返す。
-- 試合詳細 JSON は数十 KB〜数 MB になるため、リクエストボディ上限は圧縮後 8MB / 解凍後 16MB 程度を推奨する。
-- サーバーは `Content-Encoding: gzip`（および非圧縮 JSON）を受理できること。
+- Authenticate requests using **per-user Bearer tokens**, separate from browser cookie sessions.
+- Support per-user token rotation and revocation; return `401 Unauthorized` for revoked or invalid tokens.
+- Raw match detail JSON files range from tens of KB to several MB. Recommended request limits: ~8 MB compressed / ~16 MB decompressed.
+- The server should accept `Content-Encoding: gzip` (and plain JSON as fallback).
 
 ---
 
-## 4. エンドポイント仕様
+## 4. Endpoints
 
-### 4.1 疎通確認 & PUUID 紐付け: `GET /api/client-matches/ping`
+### 4.1 Connectivity Check & PUUID Linking: `GET /api/client-matches/ping`
 
-エージェントのセットアップ検証、および接続テスト・PUUID 自動紐付けに使用する。
+Used during setup validation, manual connection tests, and optional PUUID auto-linking.
 
-**リクエストヘッダ**
+**Request Headers**
 
-| ヘッダ | 必須 | 説明 |
+| Header | Required | Description |
 |---|---|---|
-| `Authorization` | 必須 | `Bearer <token>` |
-| `X-Client-Version` | 推奨 | エージェントバージョン（例: `0.1.0`） |
-| `X-Riot-PUUID` | 任意 | ローカルクライアントから取得したログイン中アカウントの PUUID（36文字 UUID） |
+| `Authorization` | Required | `Bearer <token>` |
+| `X-Client-Version` | Recommended | Agent version (e.g. `0.1.0`) |
+| `X-Riot-PUUID` | Optional | Logged-in account PUUID (36-char UUID) read from the local Riot client |
 
-**レスポンス**
+**Responses**
 
 - `200 OK`
   ```json
@@ -82,32 +84,32 @@ JSON ペイロード:
     "linkedPuuid": "00000000-0000-4000-8000-000000000001"
   }
   ```
-- `401 Unauthorized`: トークン不正・失効
+- `401 Unauthorized` (invalid or revoked token)
   ```json
   {
     "ok": false,
     "error": "invalid_token",
-    "message": "連携トークンが無効または失効しています。再発行してください。"
+    "message": "Token is invalid or revoked. Please issue a new setup code."
   }
   ```
 
 ---
 
-### 4.2 試合詳細アップロード: `POST /api/client-matches`
+### 4.2 Match Detail Upload: `POST /api/client-matches`
 
-試合終了後に取得した Riot PD API `/match-details/v1/matches/{matchId}` の生 JSON を送信する。
+Uploads the raw JSON retrieved from the Riot PD API (`/match-details/v1/matches/{matchId}`) after a match ends.
 
-**リクエストヘッダ**
+**Request Headers**
 
-| ヘッダ | 必須 | 説明 |
+| Header | Required | Description |
 |---|---|---|
-| `Authorization` | 必須 | `Bearer <token>` |
-| `Content-Type` | 必須 | `application/json` |
-| `Content-Encoding` | 推奨 | `gzip`（エージェントは既定で gzip 圧縮送信） |
-| `X-Match-Id` | 必須 | 試合の `matchId`（UUID、冪等キー） |
-| `X-Client-Version` | 推奨 | エージェントバージョン |
+| `Authorization` | Required | `Bearer <token>` |
+| `Content-Type` | Required | `application/json` |
+| `Content-Encoding` | Recommended | `gzip` (agent compresses requests with gzip by default) |
+| `X-Match-Id` | Required | Match UUID (idempotency key) |
+| `X-Client-Version` | Recommended | Agent version |
 
-**リクエストボディ（JSON）**
+**Request Body (JSON)**
 
 ```json
 {
@@ -130,21 +132,21 @@ JSON ペイロード:
 }
 ```
 
-**レスポンスコードとエージェント側の挙動**
+**Response Codes & Agent Behavior**
 
-| HTTP ステータス | `status` | 意味 | エージェントの挙動 |
+| HTTP Status | `status` | Meaning | Agent Behavior |
 |---|---|---|---|
-| `201 Created` | `"imported"` | 新規取り込み成功 | 成功として記録、キューから削除、トレイ通知 |
-| `200 OK` | `"duplicate"` | 同一 `matchId` 等で登録済み | **成功扱い**（重複送信完了）、キューから削除 |
-| `200 OK` | `"imported"` | 新規取り込み成功（200 返却サーバー向け互換） | 成功として記録、キューから削除、トレイ通知 |
-| `422 Unprocessable Entity` | `"rejected"` | 対象外（ロスター条件未達等）で棄却 | **再送しない**（恒久棄却として理由を記録、キューから削除） |
-| `400 Bad Request` | `"invalid_payload"` | スキーマ不正 | **再送しない**（エラー記録、キューから削除） |
-| `401 Unauthorized` / `403 Forbidden` | `"unauthorized"` | トークン失効・権限不足 | キューを**一時停止**し、ユーザーへ「連携コード再設定」を通知 |
-| `429 Too Many Requests` / `5xx` / ネットワーク障害 | - | 一時障害（サーバー再起動中・オフライン等） | **キューに残して指数バックオフで自動再送**（30s → 1m → 2m → 5m → 最大 15m、`Retry-After` は最大 1h で上限） |
+| `201 Created` | `"imported"` | Newly ingested | Mark uploaded, remove from queue, show tray notification |
+| `200 OK` | `"duplicate"` | Already ingested (`matchId` / fingerprint match) | Treat as **success**, remove from queue |
+| `200 OK` | `"imported"` | Newly ingested (compatibility for servers returning 200) | Mark uploaded, remove from queue, show tray notification |
+| `422 Unprocessable Entity` | `"rejected"` | Rejected by server policy (e.g. insufficient roster players) | **Do not retry**; record rejection reason and remove from queue |
+| `400 Bad Request` | `"invalid_payload"` | Malformed payload | **Do not retry**; record error and remove from queue |
+| `401 Unauthorized` / `403 Forbidden` | `"unauthorized"` | Revoked token or insufficient permission | **Pause** upload queue and notify the user to re-link |
+| `429 Too Many Requests` / `5xx` / network error | - | Transient failure (server restarting, offline, etc.) | Keep in queue and **auto-retry** with exponential backoff (`30s -> 1m -> 2m -> 5m -> 15m` max; `Retry-After` capped at `1h`) |
 
-> 注意: HTTP `200`/`201` でも JSON の `status` が `"imported"` / `"duplicate"` のいずれでもない場合（キャプティブポータル HTML 等）、エージェントは成功扱いせず一時エラーとして再送待ちにします。
+> Note: Even on HTTP `200`/`201`, if the JSON body's `status` is neither `"imported"` nor `"duplicate"` (for example, an HTML captive portal response), the agent does not mark the match as uploaded and schedules a retry.
 
-**成功レスポンス例（`201 Created` / `200 OK`）**
+**Success Response Example (`201 Created` / `200 OK`)**
 
 ```json
 {
@@ -160,13 +162,13 @@ JSON ペイロード:
 }
 ```
 
-**棄却レスポンス例（`422 Unprocessable Entity`）**
+**Rejected Response Example (`422 Unprocessable Entity`)**
 
 ```json
 {
   "status": "rejected",
   "matchId": "00000000-0000-4000-8000-000000000000",
   "reason": "insufficient_roster_players",
-  "message": "ロスター登録メンバーが味方に3人未満のため集計対象外としました"
+  "message": "Excluded because fewer than 3 registered roster players were on the ally team."
 }
 ```
